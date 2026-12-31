@@ -1,0 +1,453 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ElAgoaz PlayStation Lounge</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+:root{
+  --bg:#0b1020;--panel:#151d32;--panel2:#1d2942;
+  --text:#f4f7ff;--muted:#a8b3ca;--green:#24d18b;
+  --red:#ff647c;--blue:#6796ff;--border:#293650;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);
+font-family:Arial,sans-serif}
+header{padding:22px 16px;background:#111a2d;
+border-bottom:1px solid var(--border)}
+header h1{margin:0;font-size:23px}
+header p{color:var(--muted);margin:8px 0 0}
+nav{display:flex;gap:8px;padding:12px;overflow:auto;
+background:#10182a}
+button{border:0;border-radius:10px;padding:12px 16px;
+background:var(--blue);color:white;font-weight:bold;
+cursor:pointer}
+button.secondary{background:var(--panel2)}
+button.danger{background:#a83249}
+button:disabled{opacity:.5;cursor:not-allowed}
+main{max-width:1000px;margin:auto;padding:16px}
+.page{display:none}
+.page.active{display:block}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px}
+.card{background:var(--panel);border:1px solid var(--border);
+border-radius:15px;padding:17px;margin-bottom:14px}
+.card h3{margin-top:0}
+.status{display:inline-block;padding:6px 10px;border-radius:20px;
+font-size:13px;font-weight:bold}
+.available{background:#123d32;color:#5af0b0}
+.busy{background:#48202d;color:#ff9aab}
+.muted{color:var(--muted)}
+input,select,textarea{width:100%;padding:12px;margin:7px 0 14px;
+border-radius:9px;border:1px solid var(--border);
+background:#0c1425;color:white}
+label{display:block;color:var(--muted)}
+.stat{font-size:24px;font-weight:bold;margin:10px 0}
+.hidden{display:none!important}
+table{width:100%;border-collapse:collapse}
+td,th{padding:10px;border-bottom:1px solid var(--border);text-align:right}
+.table-wrap{overflow-x:auto}
+.actions{display:flex;gap:8px;flex-wrap:wrap}
+.notice{background:#29334a;padding:12px;border-radius:10px;color:#dce6ff}
+footer{text-align:center;padding:25px;color:var(--muted)}
+</style>
+</head>
+<body>
+
+<header>
+  <h1>ElAgoaz PlayStation Lounge</h1>
+  <p>نظام إدارة الصالة ومتابعة الأجهزة والجلسات</p>
+</header>
+
+<nav>
+  <button class="secondary" onclick="showPage('customer')">الأجهزة</button>
+  <button class="secondary" onclick="showPage('events')">البطولات</button>
+  <button class="secondary" onclick="showPage('login')">دخول المدير</button>
+  <button class="secondary hidden" id="adminNav" onclick="showPage('dashboard')">لوحة المدير</button>
+</nav>
+
+<main>
+
+<section id="customer" class="page active">
+  <h2>حالة الأجهزة</h2>
+  <p class="muted">تابع حالة أجهزة الصالة والجلسات الحالية.</p>
+  <div id="devices" class="grid">
+    <div class="card">جارٍ تحميل الأجهزة...</div>
+  </div>
+  <button class="secondary" onclick="loadDevices()">تحديث الحالة</button>
+</section>
+
+<section id="events" class="page">
+  <h2>البطولات والفعاليات</h2>
+  <div id="eventsList"></div>
+</section>
+
+<section id="login" class="page">
+  <div class="card">
+    <h2>تسجيل دخول المدير</h2>
+    <label>البريد الإلكتروني</label>
+    <input id="email" type="email" placeholder="البريد الإلكتروني">
+    <label>كلمة المرور</label>
+    <input id="password" type="password" placeholder="كلمة المرور">
+    <button onclick="emailLogin()">تسجيل الدخول</button>
+    <hr style="border-color:var(--border);margin:20px 0">
+    <button onclick="googleLogin()">الدخول باستخدام Google</button>
+    <p id="loginMessage" class="muted"></p>
+  </div>
+</section>
+
+<section id="dashboard" class="page">
+  <div class="actions" style="justify-content:space-between">
+    <h2>لوحة المدير</h2>
+    <button class="danger" onclick="logout()">تسجيل الخروج</button>
+  </div>
+
+  <div class="grid">
+    <div class="card">
+      <div class="muted">إيرادات اليوم</div>
+      <div class="stat" id="todayRevenue">0 جنيه</div>
+    </div>
+    <div class="card">
+      <div class="muted">إيرادات الأسبوع</div>
+      <div class="stat" id="weekRevenue">0 جنيه</div>
+    </div>
+    <div class="card">
+      <div class="muted">إيرادات الشهر</div>
+      <div class="stat" id="monthRevenue">0 جنيه</div>
+    </div>
+    <div class="card">
+      <div class="muted">إجمالي الإيرادات</div>
+      <div class="stat" id="allRevenue">0 جنيه</div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h3>سعر الساعة</h3>
+    <input id="hourlyRate" type="number" min="1" step="0.01">
+    <button onclick="saveRate()">حفظ السعر</button>
+  </div>
+
+  <h3>إدارة الأجهزة</h3>
+  <div id="adminDevices"></div>
+
+  <div class="card">
+    <h3>سجل الجلسات</h3>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>الجهاز</th><th>النوع</th><th>المدة</th><th>التكلفة</th><th>الحالة</th></tr></thead>
+        <tbody id="sessionsTable"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="card">
+    <h3>إضافة بطولة</h3>
+    <label>اسم البطولة</label>
+    <input id="eventName">
+    <label>اللعبة</label>
+    <input id="eventGame">
+    <label>الوصف</label>
+    <textarea id="eventDescription"></textarea>
+    <label>موعد البطولة</label>
+    <input id="eventDate" type="datetime-local">
+    <button onclick="createEvent()">إضافة البطولة</button>
+  </div>
+</section>
+
+</main>
+<footer>ElAgoaz PlayStation Lounge</footer>
+
+<script>
+const SUPABASE_URL = "https://nijgjzhdeieqhvffbkdq.supabase.co";
+const SUPABASE_KEY = "sb_publishable_kimbzTdhK_XE8Lyeh-snzQ_XD5LMtjV";
+
+const db = window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
+
+let currentUser = null;
+let isAdmin = false;
+let devicesCache = [];
+
+function showPage(id){
+  document.querySelectorAll(".page").forEach(p=>p.classList.remove("active"));
+  document.getElementById(id).classList.add("active");
+  if(id==="dashboard") loadDashboard();
+  if(id==="events") loadEvents();
+}
+
+function money(value){
+  return Number(value||0).toFixed(2)+" جنيه";
+}
+
+function formatDuration(seconds){
+  seconds=Math.max(0,Number(seconds||0));
+  const h=Math.floor(seconds/3600);
+  const m=Math.floor((seconds%3600)/60);
+  const s=Math.floor(seconds%60);
+  return `${h} ساعة و ${m} دقيقة و ${s} ثانية`;
+}
+
+async function loadDevices(){
+  const box=document.getElementById("devices");
+  const {data,error}=await db.from("public_device_status").select("*").order("name");
+  if(error){
+    box.innerHTML='<div class="card">تعذر تحميل الأجهزة. راجع صلاحيات العرض في Supabase.</div>';
+    return;
+  }
+  devicesCache=data||[];
+  if(!data.length){
+    box.innerHTML='<div class="card">لا توجد أجهزة ظاهرة حاليًا.</div>';
+    return;
+  }
+  box.innerHTML=data.map(d=>{
+    const busy=d.device_status==="busy";
+    const type=d.session_type==="fixed"?"بمدة محددة":
+      d.session_type==="open"?"مفتوحة":"—";
+    return `<div class="card">
+      <h3>${escapeHtml(d.name)}</h3>
+      <span class="status ${busy?"busy":"available"}">${busy?"مشغول":"متاح"}</span>
+      ${busy?`
+      <p>نوع الجلسة: ${type}</p>
+      <p>المدة المنقضية: ${formatDuration(d.elapsed_seconds)}</p>
+      ${d.session_type==="fixed"?`<p>المتبقي: ${formatDuration(d.remaining_seconds)}</p>`:""}
+      <p>التكلفة الحالية: <b>${money(d.current_cost)}</b></p>
+      `:""}
+    </div>`;
+  }).join("");
+}
+
+function escapeHtml(value){
+  return String(value??"").replace(/[&<>"']/g,c=>({
+    "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"
+  })[c]);
+}
+
+async function checkAdmin(){
+  if(!currentUser){isAdmin=false;return false;}
+  const {data,error}=await db.from("admin_users")
+    .select("user_id").eq("user_id",currentUser.id).maybeSingle();
+  isAdmin=!error&&!!data;
+  document.getElementById("adminNav").classList.toggle("hidden",!isAdmin);
+  return isAdmin;
+}
+
+async function emailLogin(){
+  const email=document.getElementById("email").value.trim();
+  const password=document.getElementById("password").value;
+  const msg=document.getElementById("loginMessage");
+  msg.textContent="جارٍ تسجيل الدخول...";
+  const {data,error}=await db.auth.signInWithPassword({email,password});
+  if(error){msg.textContent=error.message;return;}
+  currentUser=data.user;
+  if(await checkAdmin()){
+    msg.textContent="تم تسجيل الدخول بنجاح.";
+    showPage("dashboard");
+  }else{
+    await db.auth.signOut();
+    currentUser=null;
+    msg.textContent="هذا الحساب غير مصرح له كمدير.";
+  }
+}
+
+async function googleLogin(){
+  const {error}=await db.auth.signInWithOAuth({
+    provider:"google",
+    options:{redirectTo:location.origin}
+  });
+  if(error) alert(error.message);
+}
+
+async function logout(){
+  await db.auth.signOut();
+  currentUser=null;isAdmin=false;
+  document.getElementById("adminNav").classList.add("hidden");
+  showPage("customer");
+}
+
+async function loadDashboard(){
+  if(!await checkAdmin()){
+    showPage("login");return;
+  }
+  await Promise.all([loadAdminDevices(),loadSessions(),loadRate()]);
+}
+
+async function loadAdminDevices(){
+  const {data,error}=await db.from("devices")
+    .select("id,device_code,name,is_active").order("name");
+  const box=document.getElementById("adminDevices");
+  if(error){box.textContent="تعذر تحميل الأجهزة.";return;}
+  box.innerHTML=(data||[]).map(d=>`
+    <div class="card">
+      <h3>${escapeHtml(d.name)}</h3>
+      <p class="muted">كود الجهاز: ${escapeHtml(d.device_code)}</p>
+      <label>نوع الجلسة</label>
+      <select id="type-${escapeHtml(d.device_code)}">
+        <option value="open">جلسة مفتوحة</option>
+        <option value="fixed">جلسة بمدة محددة</option>
+      </select>
+      <label>المدة بالدقائق (للجلسة المحددة)</label>
+      <input id="minutes-${escapeHtml(d.device_code)}" type="number" min="1" placeholder="مثلاً 60">
+      <div class="actions">
+        <button onclick="startSession('${escapeJs(d.device_code)}')">بدء الجلسة</button>
+        <button class="danger" onclick="endSession('${escapeJs(d.device_code)}')">إنهاء الجلسة</button>
+      </div>
+    </div>
+  `).join("");
+}
+
+function escapeJs(value){
+  return String(value).replace(/\\/g,"\\\\").replace(/'/g,"\\'");
+}
+
+async function startSession(code){
+  if(!isAdmin){alert("غير مصرح.");return;}
+  const type=document.getElementById("type-"+code).value;
+  const minutes=Number(document.getElementById("minutes-"+code).value);
+  if(type==="fixed"&&(!Number.isInteger(minutes)||minutes<1)){
+    alert("أدخل مدة صحيحة بالدقائق.");return;
+  }
+  const {data,error}=await db.rpc("start_lounge_session",{
+    p_device_code:code,
+    p_session_type:type,
+    p_planned_minutes:type==="fixed"?minutes:null
+  });
+  if(error){alert("تعذر بدء الجلسة: "+error.message);return;}
+  alert("تم إرسال طلب بدء الجلسة.");
+  await loadDashboard();
+  await loadDevices();
+}
+
+async function endSession(code){
+  if(!isAdmin){alert("غير مصرح.");return;}
+  if(!confirm("هل تريد إنهاء الجلسة الحالية؟"))return;
+  const {data,error}=await db.rpc("end_lounge_session",{
+    p_device_code:code
+  });
+  if(error){alert("تعذر إنهاء الجلسة: "+error.message);return;}
+  alert("تم إرسال طلب إنهاء الجلسة.");
+  await loadDashboard();
+  await loadDevices();
+}
+
+async function loadRate(){
+  const {data,error}=await db.from("settings")
+    .select("hourly_rate").limit(1).maybeSingle();
+  if(!error&&data)document.getElementById("hourlyRate").value=data.hourly_rate;
+}
+
+async function saveRate(){
+  if(!isAdmin)return;
+  const rate=Number(document.getElementById("hourlyRate").value);
+  if(!Number.isFinite(rate)||rate<=0){alert("أدخل سعرًا صحيحًا.");return;}
+  const {data,error}=await db.from("settings")
+    .select("id").limit(1).maybeSingle();
+  if(error||!data){alert("تعذر قراءة إعدادات السعر.");return;}
+  const result=await db.from("settings")
+    .update({hourly_rate:rate}).eq("id",data.id);
+  if(result.error){alert(result.error.message);return;}
+  alert("تم حفظ السعر.");
+}
+
+async function loadSessions(){
+  const {data,error}=await db.from("sessions")
+    .select("id,session_type,status,started_at,ended_at,duration_seconds,total_cost,device_id")
+    .order("created_at",{ascending:false}).limit(100);
+  const body=document.getElementById("sessionsTable");
+  if(error){body.innerHTML="<tr><td colspan='5'>تعذر تحميل السجل.</td></tr>";return;}
+  const {data:devices}=await db.from("devices").select("id,name");
+  const names=Object.fromEntries((devices||[]).map(d=>[d.id,d.name]));
+  body.innerHTML=(data||[]).map(s=>`
+    <tr>
+      <td>${escapeHtml(names[s.device_id]||"—")}</td>
+      <td>${s.session_type==="fixed"?"محددة":"مفتوحة"}</td>
+      <td>${formatDuration(s.duration_seconds)}</td>
+      <td>${money(s.total_cost)}</td>
+      <td>${s.status==="active"?"نشطة":"منتهية"}</td>
+    </tr>
+  `).join("");
+  calculateRevenue(data||[]);
+}
+
+function calculateRevenue(sessions){
+  const now=new Date();
+  const startDay=new Date(now.getFullYear(),now.getMonth(),now.getDate());
+  const startWeek=new Date(startDay);
+  startWeek.setDate(startWeek.getDate()-((startWeek.getDay()+6)%7));
+  const startMonth=new Date(now.getFullYear(),now.getMonth(),1);
+  let today=0,week=0,month=0,all=0;
+  sessions.forEach(s=>{
+    if(s.status!=="completed")return;
+    const amount=Number(s.total_cost||0);
+    const date=new Date(s.ended_at||s.started_at);
+    all+=amount;
+    if(date>=startDay)today+=amount;
+    if(date>=startWeek)week+=amount;
+    if(date>=startMonth)month+=amount;
+  });
+  document.getElementById("todayRevenue").textContent=money(today);
+  document.getElementById("weekRevenue").textContent=money(week);
+  document.getElementById("monthRevenue").textContent=money(month);
+  document.getElementById("allRevenue").textContent=money(all);
+}
+
+async function createEvent(){
+  if(!isAdmin)return;
+  const name=document.getElementById("eventName").value.trim();
+  const game=document.getElementById("eventGame").value.trim();
+  const description=document.getElementById("eventDescription").value.trim();
+  const date=document.getElementById("eventDate").value;
+  if(!name||!game){alert("اكتب اسم البطولة واللعبة.");return;}
+  const {error}=await db.from("tournaments").insert({
+    name,game,description,event_at:date||null,is_published:false
+  });
+  if(error){alert(error.message);return;}
+  alert("تمت إضافة البطولة.");
+  document.getElementById("eventName").value="";
+  document.getElementById("eventGame").value="";
+  document.getElementById("eventDescription").value="";
+  loadEvents();
+}
+
+async function loadEvents(){
+  const box=document.getElementById("eventsList");
+  const {data,error}=await db.from("tournaments")
+    .select("id,name,game,description,event_at,is_published,results_published")
+    .eq("is_published",true).order("event_at");
+  if(error){box.textContent="تعذر تحميل البطولات.";return;}
+  box.innerHTML=data.length?data.map(e=>`
+    <div class="card">
+      <h3>${escapeHtml(e.name)}</h3>
+      <p>اللعبة: ${escapeHtml(e.game)}</p>
+      <p>${escapeHtml(e.description||"")}</p>
+      <p class="muted">${e.event_at?new Date(e.event_at).toLocaleString("ar-EG"):"لم يحدد الموعد"}</p>
+      <div id="results-${e.id}"></div>
+    </div>
+  `).join(""):'<div class="card">لا توجد بطولات منشورة حاليًا.</div>';
+  for(const e of data||[]){
+    if(e.results_published){
+      const {data:results}=await db.from("tournament_results")
+        .select("winner_name,position").eq("tournament_id",e.id)
+        .order("position");
+      const target=document.getElementById("results-"+e.id);
+      if(target&&results){
+        target.innerHTML="<h4>النتائج</h4>"+results.map(r=>
+          `<p>المركز ${r.position}: ${escapeHtml(r.winner_name)}</p>`
+        ).join("");
+      }
+    }
+  }
+}
+
+db.auth.onAuthStateChange(async(event,session)=>{
+  if(event==="INITIAL_SESSION"||event==="SIGNED_IN"){
+    currentUser=session?.user||null;
+    if(currentUser&&await checkAdmin()){
+      showPage("dashboard");
+    }
+  }
+});
+
+loadDevices();
+setInterval(loadDevices,15000);
+</script>
+</body>
+</html>
